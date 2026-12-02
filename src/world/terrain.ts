@@ -31,6 +31,7 @@ const BUMPS: Bump[] = [
 ];
 
 export const POND = { x: -70, z: -30, r: 24 };
+const _c2 = new THREE.Color();
 export const SEA_FLOOR = -26;
 
 export class Terrain {
@@ -146,15 +147,28 @@ export class Terrain {
 
   colorAt(x: number, z: number, h: number, slope: number, out: THREE.Color) {
     const v = this.n2.noise(x * 0.05, z * 0.05) * 0.5 + 0.5;
-    if (h < -1.2) out.setRGB(0.62, 0.58, 0.42);
-    else if (h < 2.0) out.setRGB(0.93, 0.85, 0.6).multiplyScalar(0.92 + v * 0.08);
-    else if (slope > 0.55 || h > 58) out.setRGB(0.52, 0.5, 0.46).multiplyScalar(0.85 + v * 0.2);
-    else if (h < 3.2) out.setRGB(0.72, 0.74, 0.38);
-    else {
-      const isl2 = z < -600;
-      if (isl2) out.setRGB(0.3 + v * 0.08, 0.52 + v * 0.08, 0.22);
-      else out.setRGB(0.38 + v * 0.1, 0.6 + v * 0.06, 0.26);
+    const patch = this.n2.noise(x * 0.013 + 40, z * 0.013 - 17) * 0.5 + 0.5;
+    const isl2 = z < -600;
+    if (h < -0.4) {
+      // sea bed: pale sand in the shallows so the water reads turquoise, darker with depth
+      out.setHex(0xe6dcae).lerp(_c2.setHex(0x5f8f86), smoothstep(-1.5, -14, h));
+    } else if (h < 0.7) out.setHex(0xcbb685).lerp(_c2.setHex(0xe6d39c), smoothstep(0.1, 0.7, h));
+    else if (h < 2.0) out.setHex(0xf2e0ae).lerp(_c2.setHex(0xe4cf98), v);
+    else if (slope > 0.55 || h > 58) {
+      out.setHex(0x8f887c).lerp(_c2.setHex(0x6a655e), v);
+      if (slope > 0.9) out.lerp(_c2.setHex(0x57534e), 0.5);
+    } else {
+      // meadow / forest floor patches, drier towards the hilltops
+      const light = isl2 ? 0x6fa548 : 0x8cc152, dark = isl2 ? 0x2f6b34 : 0x3f8438;
+      out.setHex(light).lerp(_c2.setHex(dark), smoothstep(0.25, 0.75, patch * 0.75 + v * 0.25));
+      out.lerp(_c2.setHex(0x9aa24e), smoothstep(26, 50, h) * 0.7);
+      if (slope > 0.38) out.lerp(_c2.setHex(0x7d7a5c), smoothstep(0.38, 0.55, slope) * 0.7);
+      // sandy scrub where the beach meets the grass
+      if (h < 3.6) out.lerp(_c2.setHex(0xd9cc8c), 1 - smoothstep(2.0, 3.6, h + (v - 0.5) * 1.2));
     }
+    // per-facet variation keeps large flat areas from looking like one sheet
+    const j = Math.sin(x * 12.9898 + z * 78.233) * 43758.5453;
+    out.multiplyScalar(0.94 + (j - Math.floor(j)) * 0.12);
     return out;
   }
 
@@ -215,7 +229,7 @@ export class Terrain {
     // Deep sea floor so the ocean never shows a void underneath.
     const floor = new THREE.Mesh(
       new THREE.PlaneGeometry(9000, 9000).rotateX(-Math.PI / 2),
-      new THREE.MeshLambertMaterial({ color: 0x1d4a5a }),
+      new THREE.MeshLambertMaterial({ color: 0x1a4f66 }),
     );
     floor.position.y = SEA_FLOOR - 0.5;
     group.add(floor);

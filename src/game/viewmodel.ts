@@ -20,7 +20,7 @@ export class ViewModel {
     this.torchLight = new THREE.PointLight(0xffa040, 0, 18, 1.5);
     this.torchLight.position.set(0.3, 0.1, -0.5);
     camera.add(this.torchLight);
-    this.flame = new THREE.Mesh(new THREE.ConeGeometry(0.06, 0.2, 5), new THREE.MeshBasicMaterial({ color: 0xffb040 }));
+    this.flame = new THREE.Mesh(new THREE.ConeGeometry(0.06, 0.2, 5), new THREE.MeshBasicMaterial({ color: new THREE.Color(0xffb040).multiplyScalar(2.4) }));
     this.flame.position.set(0, 0.48, 0);
     this.flame.visible = false;
   }
@@ -70,7 +70,7 @@ export class ViewModel {
       const s = Math.sin((1 - this.swingT) * Math.PI);
       this.group.rotation.set(-s * 1.2, s * 0.3, 0);
     } else this.group.rotation.set(0, 0, 0);
-    this.torchLight.intensity = torchLit ? 14 + Math.sin(t * 18) * 1.5 + Math.sin(t * 7) * 1 : 0;
+    this.torchLight.intensity = torchLit ? 7 + Math.sin(t * 18) * 1.5 + Math.sin(t * 7) * 1 : 0;
     if (this.flame.visible) this.flame.scale.set(1, 1 + Math.sin(t * 20) * 0.2, 1);
   }
 }

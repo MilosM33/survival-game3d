@@ -53,6 +53,7 @@ export class World {
     applyFlats(this.terrain, this.layout);
     this.group.add(this.terrain.buildMeshes());
     this.group.add(this.ocean.mesh);
+    this.ocean.bakeDepth((x, z) => this.terrain.height(x, z));
     this.group.add(makePond(POND.x, POND.z, POND.r, this.terrain.pondLevel));
     scene.add(this.group);
     this.buildPools();
@@ -64,9 +65,9 @@ export class World {
 
   // ---------------- helpers ----------------
 
-  pool(key: string, geo: () => THREE.BufferGeometry, cap: number, shadow = true) {
+  pool(key: string, geo: () => THREE.BufferGeometry, cap: number, shadow = true, mat: THREE.Material = M.LOWPOLY) {
     let p = this.pools.get(key);
-    if (!p) { p = new InstancePool(geo(), cap, shadow); this.pools.set(key, p); }
+    if (!p) { p = new InstancePool(geo(), cap, shadow, mat); this.pools.set(key, p); }
     return p;
   }
 
@@ -111,19 +112,22 @@ export class World {
 
   private buildPools() {
     for (let i = 0; i < 3; i++) {
-      this.pool(`palm${i}`, () => M.palmTree(10 + i), 400);
-      this.pool(`tree${i}`, () => M.broadTree(20 + i), 400);
-      this.pool(`big${i}`, () => M.broadTree(30 + i, true), 60);
-      this.pool(`bush${i}`, () => M.bush(40 + i), 200);
+      this.pool(`palm${i}`, () => M.palmTree(10 + i), 400, true, M.FOLIAGE_PALM);
+      this.pool(`tree${i}`, () => M.broadTree(20 + i), 400, true, M.FOLIAGE_TREE);
+      this.pool(`big${i}`, () => M.broadTree(30 + i, true), 60, true, M.FOLIAGE_TREE);
+      this.pool(`bush${i}`, () => M.bush(40 + i), 200, true, M.FOLIAGE_LOW);
       this.pool(`rock${i}`, () => M.rock(50 + i, 1.4), 200);
     }
     this.pool('stump', () => M.stump(), 600);
     this.pool('berry_bush', () => M.bush(60, 0x3b4fc4), 120);
     this.pool('red_berry_bush', () => M.bush(61, 0xd2263a), 60);
-    this.pool('grass', () => M.grassTuft(70), 400, false);
-    this.pool('deco_grass', () => M.grassTuft(71), 3000, false);
-    this.pool('bamboo', () => M.bambooCluster(80), 80);
+    this.pool('grass', () => M.grassTuft(70), 400, false, M.FOLIAGE_LOW);
+    this.pool('deco_grass', () => M.grassTuft(71), 6000, false, M.FOLIAGE_LOW);
+    this.pool('bamboo', () => M.bambooCluster(80), 80, true, M.FOLIAGE_TREE);
     this.pool('aloe', () => M.aloePlant(), 60, false);
+    [0xf4f1e8, 0xe86a8a, 0xf2c14e, 0x9a7ff0].forEach((c, i) => this.pool(`flower${i}`, () => M.flowerClump(90 + i, c), 700, false, M.FOLIAGE_LOW));
+    this.pool('pebbles', () => M.pebbles(95), 1600, false);
+    this.pool('fern', () => M.fern(96), 1800, false, M.FOLIAGE_LOW);
     this.pool('stick', () => M.stickPickup(), 400, false);
     this.pool('stone', () => M.stonePickup(), 400, false);
     this.pool('coconut', () => M.coconutGround(), 200, false);
@@ -213,13 +217,31 @@ export class World {
       // decorative grass, no entity
       const dg = this.pools.get('deco_grass')!;
       const isl = ISLANDS[id - 1];
-      for (let i = 0; i < 1300; i++) {
-        const x = isl.cx + (this.rnd() * 2 - 1) * isl.rx;
-        const z = isl.cz + (this.rnd() * 2 - 1) * isl.rz;
-        const h = this.terrain.height(x, z);
-        if (h < 3 || h > 55 || pond.isInPond(x, z)) continue;
-        dg.add(new THREE.Vector3(x, h - 0.1, z), this.rnd() * 6.28, 0.5 + this.rnd() * 0.4);
-      }
+      const rr = this.rnd;
+      const deco = (n: number, fn: (x: number, z: number, h: number) => void) => {
+        for (let i = 0; i < n; i++) {
+          const x = isl.cx + (rr() * 2 - 1) * isl.rx;
+          const z = isl.cz + (rr() * 2 - 1) * isl.rz;
+          const h = this.terrain.height(x, z);
+          if (h < 0.4 || pond.isInPond(x, z)) continue;
+          fn(x, z, h);
+        }
+      };
+      deco(3600, (x, z, h) => { if (h > 3 && h < 55) dg.add(new THREE.Vector3(x, h - 0.1, z), rr() * 6.28, 0.45 + rr() * 0.5); });
+      // flowers grow in loose drifts rather than evenly
+      deco(260, (x, z, h) => {
+        if (h < 3.2 || h > 45) return;
+        const fp = this.pools.get(`flower${Math.floor(rr() * 4)}`)!;
+        for (let k = 0; k < 5; k++) {
+          const fx = x + (rr() - 0.5) * 7, fz = z + (rr() - 0.5) * 7;
+          const fh = this.terrain.height(fx, fz);
+          if (fh > 3 && !this.inReserved(fx, fz)) fp.add(new THREE.Vector3(fx, fh - 0.02, fz), rr() * 6.28, 0.8 + rr() * 0.6);
+        }
+      });
+      const pb = this.pools.get('pebbles')!;
+      deco(1100, (x, z, h) => { if (h < 3 || h > 50) pb.add(new THREE.Vector3(x, h, z), rr() * 6.28, 0.7 + rr() * 1.3); });
+      const fr = this.pools.get('fern')!;
+      deco(1300, (x, z, h) => { if (h > 4.5 && h < 50) fr.add(new THREE.Vector3(x, h - 0.05, z), rr() * 6.28, 0.8 + rr() * 0.7); });
     }
     // bamboo and aloe around the pond on Island 1, more bamboo inland on Island 2
     this.scatter(1, 14, (x, z, h) => nearPond(x, z, POND.r * 1.3, POND.r * 3.2) && h > this.terrain.pondLevel, (p, r) => {
@@ -417,7 +439,7 @@ export class World {
     tower.name = 'tower';
     this.group.add(tower);
     this.colliders.addBox(L.tower.x, L.tower.z, 2.4, 2.4, 0, L.tower.y - 1, L.tower.y + 25);
-    this.towerLamp = new THREE.Mesh(M.towerLamp(), new THREE.MeshBasicMaterial({ color: 0xff2a1a }));
+    this.towerLamp = new THREE.Mesh(M.towerLamp(), new THREE.MeshBasicMaterial({ color: new THREE.Color(0xff2a1a).multiplyScalar(3) }));
     this.towerLamp.position.copy(L.tower).add(new THREE.Vector3(0, 27.2, 0));
     this.group.add(this.towerLamp);
     this.special('ladder', 'ladder', 'Tower ladder', L.tower.clone().add(new THREE.Vector3(0, 0, 1.4)), { reach: 0.8, focusY: 1.2 });

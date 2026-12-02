@@ -70,8 +70,8 @@ const _up = new THREE.Vector3(0, 1, 0);
 export class InstancePool {
   mesh: THREE.InstancedMesh;
   count = 0;
-  constructor(geo: THREE.BufferGeometry, capacity: number, castShadow = true) {
-    this.mesh = new THREE.InstancedMesh(geo, LOWPOLY, capacity);
+  constructor(geo: THREE.BufferGeometry, capacity: number, castShadow = true, material: THREE.Material = LOWPOLY) {
+    this.mesh = new THREE.InstancedMesh(geo, material, capacity);
     this.mesh.castShadow = castShadow;
     this.mesh.receiveShadow = true;
     this.mesh.count = 0;

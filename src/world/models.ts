@@ -28,8 +28,22 @@ export class ModelBuilder {
     return this;
   }
 
-  build(): THREE.BufferGeometry {
+  /**
+   * Merges the parts. With a height range, vertex colours are darkened towards
+   * y0 and brightened towards y1: a cheap baked ambient-occlusion gradient.
+   */
+  build(y0?: number, y1?: number, lo = 0.72, hi = 1.1): THREE.BufferGeometry {
     const g = mergeGeometries(this.parts, false)!;
+    if (y0 !== undefined && y1 !== undefined) {
+      const pos = g.attributes.position, col = g.attributes.color;
+      for (let i = 0; i < pos.count; i += 3) {
+        // shade per triangle so facets stay flat
+        const y = (pos.getY(i) + pos.getY(i + 1) + pos.getY(i + 2)) / 3;
+        const t = Math.min(1, Math.max(0, (y - y0) / (y1 - y0)));
+        const k = lo + (hi - lo) * t * t * (3 - 2 * t);
+        for (let q = 0; q < 3; q++) col.setXYZ(i + q, col.getX(i + q) * k, col.getY(i + q) * k, col.getZ(i + q) * k);
+      }
+    }
     g.computeVertexNormals();
     g.computeBoundingSphere();
     g.computeBoundingBox();
@@ -39,6 +53,38 @@ export class ModelBuilder {
 
 export const LOWPOLY = new THREE.MeshLambertMaterial({ vertexColors: true, flatShading: true });
 export const LOWPOLY_DS = new THREE.MeshLambertMaterial({ vertexColors: true, flatShading: true, side: THREE.DoubleSide });
+
+/** Shared wind uniforms for every swaying material. */
+export const WIND = { uWindTime: { value: 0 }, uWindStr: { value: 1 } };
+
+/**
+ * Lambert material whose vertices sway in the wind. Sway grows with local
+ * height between h0 and h1, so trunks stay planted and crowns move.
+ */
+export function foliageMaterial(amp: number, h0: number, h1: number, doubleSide = false): THREE.MeshLambertMaterial {
+  const m = new THREE.MeshLambertMaterial({ vertexColors: true, flatShading: true, side: doubleSide ? THREE.DoubleSide : THREE.FrontSide });
+  m.onBeforeCompile = (shader) => {
+    shader.uniforms.uWindTime = WIND.uWindTime;
+    shader.uniforms.uWindStr = WIND.uWindStr;
+    shader.vertexShader = shader.vertexShader
+      .replace('#include <common>', '#include <common>\nuniform float uWindTime;\nuniform float uWindStr;')
+      .replace('#include <begin_vertex>', `#include <begin_vertex>
+        {
+          float ph = 0.0;
+          #ifdef USE_INSTANCING
+            ph = instanceMatrix[3].x * 0.37 + instanceMatrix[3].z * 0.23;
+          #endif
+          float k = smoothstep(${h0.toFixed(2)}, ${h1.toFixed(2)}, transformed.y) * ${amp.toFixed(3)} * uWindStr;
+          transformed.x += (sin(uWindTime * 1.3 + ph + transformed.y * 0.35) + sin(uWindTime * 2.9 + ph * 1.7 + transformed.z * 1.1) * 0.35) * k;
+          transformed.z += (cos(uWindTime * 1.05 + ph * 1.3 + transformed.y * 0.3) + sin(uWindTime * 3.3 + ph + transformed.x * 1.3) * 0.35) * k * 0.8;
+        }`);
+  };
+  m.customProgramCacheKey = () => `foliage-${amp}-${h0}-${h1}`;
+  return m;
+}
+export const FOLIAGE_TREE = foliageMaterial(0.16, 1.2, 6.5);
+export const FOLIAGE_PALM = foliageMaterial(0.28, 1.0, 7.5);
+export const FOLIAGE_LOW = foliageMaterial(0.07, 0.05, 1.1);
 
 export function mesh(geo: THREE.BufferGeometry, mat: THREE.Material = LOWPOLY, shadow = true) {
   const m = new THREE.Mesh(geo, mat);
@@ -94,7 +140,7 @@ export function broadTree(seed: number, large = false): THREE.BufferGeometry {
   const s = large ? 1.8 : 1;
   const h = (3.2 + r() * 1.5) * s;
   b.add(cyl(0.22 * s, 0.35 * s, h, 6), 0x6a4a30, [0, h / 2, 0]);
-  const greens = [0x3f7d34, 0x4b8c3a, 0x356b2e, 0x5a9a44];
+  const greens = [0x4f9a3e, 0x5fae48, 0x437f36, 0x72bd52];
   const blobs = large ? 6 : 4;
   for (let i = 0; i < blobs; i++) {
     const a = r() * Math.PI * 2;
@@ -102,7 +148,7 @@ export function broadTree(seed: number, large = false): THREE.BufferGeometry {
     b.add(ico((1.3 + r() * 0.8) * s, 0), greens[Math.floor(r() * greens.length)], [Math.cos(a) * d, h + (r() * 1.2 - 0.2) * s, Math.sin(a) * d]);
   }
   b.add(ico(1.6 * s, 0), greens[1], [0, h + 1.2 * s, 0]);
-  return b.build();
+  return b.build(h - 1.2 * s, h + 2.4 * s, 0.74, 1.15);
 }
 
 export function stump(): THREE.BufferGeometry {
@@ -116,14 +162,14 @@ export function rock(seed: number, size = 1, color = 0x8a8680): THREE.BufferGeom
   for (let i = 0; i < p.count; i++) {
     p.setXYZ(i, p.getX(i) * (0.8 + r() * 0.4), p.getY(i) * (0.55 + r() * 0.3), p.getZ(i) * (0.8 + r() * 0.4));
   }
-  return new ModelBuilder().add(g, color, [0, size * 0.25, 0]).build();
+  return new ModelBuilder().add(g, color, [0, size * 0.25, 0]).build(-size * 0.2, size * 0.8, 0.68, 1.1);
 }
 
 export function bush(seed: number, berries?: number): THREE.BufferGeometry {
   const r = mulberry32(seed);
   const b = new ModelBuilder();
   for (let i = 0; i < 3; i++) {
-    b.add(ico(0.55 + r() * 0.25, 0), i % 2 ? 0x4c8a3c : 0x3d7a32, [(r() - 0.5) * 0.8, 0.45 + r() * 0.2, (r() - 0.5) * 0.8]);
+    b.add(ico(0.55 + r() * 0.25, 0), i % 2 ? 0x5aa046 : 0x4a8c3a, [(r() - 0.5) * 0.8, 0.45 + r() * 0.2, (r() - 0.5) * 0.8]);
   }
   if (berries !== undefined) {
     for (let i = 0; i < 9; i++) {
@@ -131,7 +177,7 @@ export function bush(seed: number, berries?: number): THREE.BufferGeometry {
       b.add(ico(0.08, 0), berries, [Math.cos(a) * 0.65, 0.4 + r() * 0.5, Math.sin(a) * 0.65]);
     }
   }
-  return b.build();
+  return b.build(0, 1.1, 0.72, 1.12);
 }
 
 export function grassTuft(seed: number): THREE.BufferGeometry {
@@ -141,7 +187,45 @@ export function grassTuft(seed: number): THREE.BufferGeometry {
     const a = r() * Math.PI * 2;
     b.add(cone(0.07, 0.9 + r() * 0.5, 3), i % 2 ? 0x9ab64e : 0x7ea43e, [Math.cos(a) * 0.2, 0.5, Math.sin(a) * 0.2], [(r() - 0.5) * 0.5, 0, (r() - 0.5) * 0.5]);
   }
+  return b.build(0, 1.2, 0.6, 1.15);
+}
+
+/** Small decorative flower clump. */
+export function flowerClump(seed: number, petal: number): THREE.BufferGeometry {
+  const r = mulberry32(seed);
+  const b = new ModelBuilder();
+  for (let i = 0; i < 5; i++) {
+    const a = r() * Math.PI * 2, d = 0.1 + r() * 0.35, h = 0.25 + r() * 0.25;
+    const x = Math.cos(a) * d, z = Math.sin(a) * d;
+    b.add(cyl(0.012, 0.016, h, 3), 0x5f9a3c, [x, h / 2, z]);
+    b.add(ico(0.06 + r() * 0.03, 0), petal, [x, h + 0.03, z], [r() * 3, r() * 3, 0], [1, 0.55, 1]);
+    b.add(ico(0.025, 0), 0xf7d046, [x, h + 0.06, z]);
+  }
   return b.build();
+}
+
+/** A few pebbles for the beach and rocky ground. */
+export function pebbles(seed: number): THREE.BufferGeometry {
+  const r = mulberry32(seed);
+  const b = new ModelBuilder();
+  const cols = [0x9a958b, 0x7f7a72, 0xb5afa3, 0x6e6a64];
+  for (let i = 0; i < 5; i++) {
+    const s = 0.06 + r() * 0.12;
+    b.add(dode(s), cols[Math.floor(r() * 4)], [(r() - 0.5) * 0.9, s * 0.35, (r() - 0.5) * 0.9], [r() * 3, r() * 3, r() * 3], [1.2, 0.6, 1]);
+  }
+  return b.build();
+}
+
+/** Low fern for the forest floor. */
+export function fern(seed: number): THREE.BufferGeometry {
+  const r = mulberry32(seed);
+  const b = new ModelBuilder();
+  for (let i = 0; i < 7; i++) {
+    const a = (i / 7) * Math.PI * 2 + r() * 0.4;
+    const len = 0.55 + r() * 0.3;
+    b.add(cone(0.13, len, 3), i % 2 ? 0x3f8a3a : 0x4f9e44, [Math.cos(a) * len * 0.42, 0.22, Math.sin(a) * len * 0.42], [0, -a, -1.05], [1, 1, 0.25]);
+  }
+  return b.build(0, 0.6, 0.65, 1.1);
 }
 
 export function bambooCluster(seed: number): THREE.BufferGeometry {
@@ -355,8 +439,8 @@ export function raftStage(stage: number): THREE.BufferGeometry {
     b.add(box(0.9, 0.5, 0.6), 0x8a6238, [1.2, 1.1, 2.0]);
   }
   if (stage >= 4) {
-    b.add(cyl(0.1, 0.12, 5.4, 6), 0x9fb94a, [0, 3.5, 1.3]);
-    b.add(cyl(0.06, 0.06, 2.6, 5), 0x9fb94a, [0, 5.7, 1.35], [0, 0, Math.PI / 2]);
+    b.add(cyl(0.1, 0.12, 5.4, 6), 0x8a6238, [0, 3.5, 1.3]);
+    b.add(cyl(0.06, 0.06, 2.6, 5), 0x7a5634, [0, 5.7, 1.35], [0, 0, Math.PI / 2]);
   }
   return b.build();
 }

@@ -24,6 +24,7 @@ export function structureGeo(type: string) {
 }
 
 const flameMat = new THREE.MeshBasicMaterial({ vertexColors: true, transparent: true, opacity: 0.92 });
+flameMat.color.setScalar(2.4); // brighter than white so fires bloom
 const flameGeo = M.flame();
 
 /** Fire light pool: a fixed number of point lights reassigned to the nearest fires (avoids shader recompiles). */
@@ -146,7 +147,7 @@ export class Structures {
       const big = s.type === 'signal_fire';
       l.position.copy(s.pos).add(new THREE.Vector3(0, big ? 2.5 : 1.0, 0));
       l.distance = big ? 30 : 14;
-      l.intensity = (big ? 60 : 22) * (0.85 + Math.sin(t * 20 + i) * 0.08 + Math.sin(t * 7.3) * 0.07);
+      l.intensity = (big ? 34 : 12) * (0.85 + Math.sin(t * 20 + i) * 0.08 + Math.sin(t * 7.3) * 0.07);
     });
   }
 

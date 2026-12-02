@@ -79,6 +79,17 @@ shows a marker towards the current goal.
   campfire, lean-to, shelter, workbench, rain collector, storage box and
   signal fire.
 
+## Graphics
+
+- Bloom, tone mapping, anti-aliasing and a colour grade run as a post-processing
+  chain (`src/render/postfx.ts`). It can be switched off in Settings on slow machines.
+- The ocean shader reads a baked terrain height map, so shallows turn turquoise
+  and foam rolls onto every beach. It reflects the sky and glitters under the sun.
+- Low-poly clouds drift with the wind, and trees, palms, grass and flowers sway
+  (more in a storm).
+- Terrain is coloured per facet (wet and dry sand, meadow and forest patches, rock),
+  with ferns, flowers and pebbles scattered as decoration.
+
 ## Defaults chosen for open design questions
 
 These were not settled in the design documents, so the mechanics spec's
@@ -110,6 +121,7 @@ src/
   core/              input, noise
   audio/             synthesised sound effects and ambience
   player/            first-person controller and collision
+  render/            post-processing
   world/             terrain, water, sky, procedural models, entities, world population
   game/              game loop and states, items/recipes, inventory, stats,
                      structures, animals, weather, raft, radio tower and helicopter,

@@ -20,6 +20,7 @@ import type { Entity } from '../world/entities';
 import * as M from '../world/models';
 import { NOTES } from './notes';
 import { clamp } from '../core/noise';
+import { PostFX } from '../render/postfx';
 
 type GameState = 'loading' | 'title' | 'intro' | 'play' | 'paused' | 'dead' | 'ending';
 type Target = { kind: 'entity'; e: Entity; dist: number } | { kind: 'water'; fresh: boolean; point: THREE.Vector3; depth: number };
@@ -52,6 +53,7 @@ const $ = (id: string) => document.getElementById(id)!;
 
 export class Game {
   renderer: THREE.WebGLRenderer;
+  fx!: PostFX;
   scene = new THREE.Scene();
   camera: THREE.PerspectiveCamera;
   input: Input;
@@ -103,7 +105,7 @@ export class Game {
   private fpsFrames = 0;
   private fpsT = 0;
   __fps = 0;
-  settings = { sensitivity: 1, volume: 0.7, shadows: true };
+  settings = { sensitivity: 1, volume: 0.7, shadows: true, effects: true };
 
   constructor(canvas: HTMLCanvasElement) {
     this.renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' });
@@ -113,9 +115,10 @@ export class Game {
     this.renderer.shadowMap.type = THREE.PCFSoftShadowMap;
     this.renderer.outputColorSpace = THREE.SRGBColorSpace;
     this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
-    this.renderer.toneMappingExposure = 1.05;
+    this.renderer.toneMappingExposure = 0.93;
     this.camera = new THREE.PerspectiveCamera(72, window.innerWidth / window.innerHeight, 0.08, 3500);
     this.scene.add(this.camera);
+    this.fx = new PostFX(this.renderer, this.scene, this.camera);
     this.input = new Input(canvas);
     this.world = new World(this.scene);
     this.sky = new SkySystem(this.scene);
@@ -262,11 +265,14 @@ export class Game {
     this.ui.dialog('Settings', `
       <div class="row"><span>Mouse sensitivity</span><input id="set-sens" type="range" min="0.3" max="2.5" step="0.1" value="${s.sensitivity}"></div><br>
       <div class="row"><span>Volume</span><input id="set-vol" type="range" min="0" max="1" step="0.05" value="${s.volume}"></div><br>
-      <div class="row"><span>Shadows</span><select id="set-shadows"><option value="1" ${s.shadows ? 'selected' : ''}>On</option><option value="0" ${s.shadows ? '' : 'selected'}>Off (faster)</option></select></div>`,
+      <div class="row"><span>Shadows</span><select id="set-shadows"><option value="1" ${s.shadows ? 'selected' : ''}>On</option><option value="0" ${s.shadows ? '' : 'selected'}>Off (faster)</option></select></div>
+      <div class="row"><span>Bloom and colour grade</span><select id="set-effects"><option value="1" ${s.effects ? 'selected' : ''}>On</option><option value="0" ${s.effects ? '' : 'selected'}>Off (faster)</option></select></div>`,
       [{ label: 'Done', action: () => this.saveSettings() }]);
     const sens = document.getElementById('set-sens') as HTMLInputElement;
     const vol = document.getElementById('set-vol') as HTMLInputElement;
     const sh = document.getElementById('set-shadows') as HTMLSelectElement;
+    const fxSel = document.getElementById('set-effects') as HTMLSelectElement;
+    fxSel.addEventListener('change', () => { s.effects = fxSel.value === '1'; this.applySettings(); });
     sens.addEventListener('input', () => { s.sensitivity = Number(sens.value); this.applySettings(); });
     vol.addEventListener('input', () => { s.volume = Number(vol.value); this.applySettings(); });
     sh.addEventListener('change', () => { s.shadows = sh.value === '1'; this.applySettings(); });
@@ -285,6 +291,7 @@ export class Game {
     this.player.sensitivity = 0.0022 * this.settings.sensitivity;
     audio.setVolume(this.settings.volume);
     this.sky.sun.castShadow = this.settings.shadows;
+    this.fx.enabled = this.settings.effects;
   }
 
   newGame() {
@@ -402,14 +409,14 @@ export class Game {
         this.sky.update(this.hour, this.camera.position, this.world.ocean, this.weather);
         this.structures.update(this.clock, this.camera.position);
         audio.loop('surf', 0.1);
-        this.renderer.render(this.scene, this.camera);
+        this.fx.render(this.scene, this.camera);
         return;
       }
       case 'intro': {
         this.intro.camera.aspect = this.camera.aspect;
         this.intro.camera.updateProjectionMatrix();
         const done = this.intro.update(dt, this.input, (v) => this.fade(v));
-        this.renderer.render(this.intro.scene, this.intro.camera);
+        this.fx.render(this.intro.scene, this.intro.camera);
         if (done) this.startAfterIntro();
         return;
       }
@@ -417,7 +424,7 @@ export class Game {
       case 'ending': this.updateEnding(dt); break;
       default: break;
     }
-    this.renderer.render(this.scene, this.camera);
+    this.fx.render(this.scene, this.camera);
   }
 
   private update(dt: number) {
@@ -1333,6 +1340,7 @@ Thanks for playing.`;
     this.camera.aspect = window.innerWidth / window.innerHeight;
     this.camera.updateProjectionMatrix();
     this.renderer.setSize(window.innerWidth, window.innerHeight);
+    this.fx.setSize(window.innerWidth, window.innerHeight, this.renderer.getPixelRatio());
   }
 
   // ---------------- debug helpers (used by automated tests) ----------------
