@@ -14,7 +14,7 @@ const { chromium } = require('playwright');
   await page.waitForTimeout(300);
   await page.evaluate(() => window.__stranded.intro.finish());
   await page.waitForTimeout(1500);
-  const shot = async (name, fn, wait = 2500) => { await page.evaluate(fn); await page.waitForTimeout(wait + 2500); await page.screenshot({ path: `screenshots/tour-${name}.png` }); };
+  const shot = async (name, fn, wait = 2500) => { await page.evaluate(fn); await page.waitForTimeout(wait + 2500); await page.screenshot({ path: `screenshots/tour-${name}.png`, timeout: 180000 }); };
   // tree chop check
   const chop = await page.evaluate(() => {
     const g = window.__stranded;

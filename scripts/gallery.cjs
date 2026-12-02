@@ -13,7 +13,7 @@ const { chromium } = require('playwright');
   await page.waitForTimeout(300);
   await page.evaluate(() => window.__stranded.intro.finish());
   await page.waitForTimeout(1500);
-  const shot = async (name, fn, wait = 6000) => { await page.evaluate(fn); await page.waitForTimeout(wait); await page.screenshot({ path: `screenshots/gallery-${name}.png` }); };
+  const shot = async (name, fn, wait = 6000) => { await page.evaluate(fn); await page.waitForTimeout(wait); await page.screenshot({ path: `screenshots/gallery-${name}.png`, timeout: 180000 }); };
   const lookAt = `(g, from, to) => { g.player.teleport(from); g.player.yaw = Math.atan2(-(to.x - from.x), -(to.z - from.z)); g.player.pitch = Math.atan2(to.y - (from.y + 1.6), Math.hypot(to.x - from.x, to.z - from.z)); }`;
   await page.evaluate(`window.__look = ${lookAt}`);
   await shot('1-animals', () => {
