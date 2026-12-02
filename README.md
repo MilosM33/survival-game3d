@@ -1,14 +1,15 @@
 # Stranded (working title)
 
-A low-poly first-person survival game built with Three.js. Your plane goes down
+A stylised first-person survival game built with Three.js. Your plane goes down
 over the ocean. You wake on an empty island, scavenge the wreck, find water,
 make camp, survive the nights, build a raft, sail to a second island, power a
 radio tower, call for help and signal the rescue helicopter.
 
 A full playthrough is tuned for roughly **3 hours** (about 7 in-game days).
 
-All art and sound are generated in code: models are merged low-poly primitives
-with vertex colours, sounds are synthesised with WebAudio. There are no
+All art and sound are generated in code: models are built from parametric
+shapes (rounded boxes, lathed and lumped forms, leaf strips) with vertex colours
+and smooth shading, sounds are synthesised with WebAudio. There are no
 third-party asset files.
 
 ## Running it
@@ -85,9 +86,13 @@ shows a marker towards the current goal.
   chain (`src/render/postfx.ts`). It can be switched off in Settings on slow machines.
 - The ocean shader reads a baked terrain height map, so shallows turn turquoise
   and foam rolls onto every beach. It reflects the sky and glitters under the sun.
-- Low-poly clouds drift with the wind, and trees, palms, grass and flowers sway
+- Models are mid to high poly: smooth-shaded, bevelled edges, dense round
+  shapes. Each instanced model also has a light stand-in. The island you are
+  not on switches to the stand-ins and drops its small decoration, and
+  "Model detail: Low" in Settings uses the stand-ins everywhere.
+- Clouds drift with the wind, and trees, palms, grass and flowers sway
   (more in a storm).
-- Terrain is coloured per facet (wet and dry sand, meadow and forest patches, rock),
+- Terrain is a dense smooth mesh (2.5 m grid) coloured by height and slope (wet and dry sand, meadow and forest patches, rock),
   with ferns, flowers and pebbles scattered as decoration.
 
 ## Defaults chosen for open design questions
@@ -129,7 +134,7 @@ src/
   intro/             crash cutscene
   ui/                HTML overlay UI and styles
 tests/               unit tests for inventory, stats and content tables
-scripts/             headless Playwright checks (smoke test, full playthrough, ending, tour screenshots)
+scripts/             headless Playwright checks (smoke test, full playthrough, ending, tour and model gallery screenshots)
 ```
 
 The terrain is an analytic height function (noise, island ellipses, flattened

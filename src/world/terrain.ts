@@ -172,54 +172,50 @@ export class Terrain {
     return out;
   }
 
-  /** Build flat-shaded low-poly meshes for every island. */
+  /** Build a dense, smooth-shaded mesh for every island. */
   buildMeshes(): THREE.Group {
     const group = new THREE.Group();
-    const mat = new THREE.MeshLambertMaterial({ vertexColors: true, flatShading: true });
+    const mat = new THREE.MeshLambertMaterial({ vertexColors: true });
     for (const isl of ISLANDS) {
-      const step = 5;
+      const step = 2.5;
       const hw = isl.rx * 1.55, hd = isl.rz * 1.55;
       const nx = Math.ceil((hw * 2) / step), nz = Math.ceil((hd * 2) / step);
       const x0 = isl.cx - hw, z0 = isl.cz - hd;
-      const heights = new Float32Array((nx + 1) * (nz + 1));
-      const jitter = new Simplex2(isl.id * 99);
-      const px = new Float32Array((nx + 1) * (nz + 1));
-      const pz = new Float32Array((nx + 1) * (nz + 1));
+      const w = nx + 1;
+      const count = w * (nz + 1);
+      const pos = new Float32Array(count * 3);
+      const col = new Float32Array(count * 3);
       for (let j = 0; j <= nz; j++) {
         for (let i = 0; i <= nx; i++) {
-          const k = j * (nx + 1) + i;
-          // small jitter makes the triangle grid read as hand-made low poly
-          const edge = i === 0 || j === 0 || i === nx || j === nz;
-          const jx = edge ? 0 : jitter.noise(i * 0.7, j * 0.7) * step * 0.3;
-          const jz = edge ? 0 : jitter.noise(j * 0.7 + 50, i * 0.7) * step * 0.3;
-          px[k] = x0 + i * step + jx;
-          pz[k] = z0 + j * step + jz;
-          heights[k] = this.height(px[k], pz[k]);
+          const k = (j * w + i) * 3;
+          const x = x0 + i * step, z = z0 + j * step;
+          pos[k] = x; pos[k + 1] = this.height(x, z); pos[k + 2] = z;
         }
       }
-      const pos: number[] = [];
-      const col: number[] = [];
       const c = new THREE.Color();
-      const tri = (a: number, b: number, d: number) => {
-        const ha = heights[a], hb = heights[b], hdd = heights[d];
-        if (ha < SEA_FLOOR + 1 && hb < SEA_FLOOR + 1 && hdd < SEA_FLOOR + 1) return;
-        pos.push(px[a], ha, pz[a], px[b], hb, pz[b], px[d], hdd, pz[d]);
-        const cx = (px[a] + px[b] + px[d]) / 3, cz = (pz[a] + pz[b] + pz[d]) / 3;
-        const ch = (ha + hb + hdd) / 3;
-        const slope = (Math.max(ha, hb, hdd) - Math.min(ha, hb, hdd)) / step;
-        this.colorAt(cx, cz, ch, slope, c);
-        for (let q = 0; q < 3; q++) col.push(c.r, c.g, c.b);
-      };
+      const H = (i: number, j: number) => pos[(Math.min(nz, Math.max(0, j)) * w + Math.min(nx, Math.max(0, i))) * 3 + 1];
+      for (let j = 0; j <= nz; j++) {
+        for (let i = 0; i <= nx; i++) {
+          const k = (j * w + i) * 3;
+          const slope = Math.hypot(H(i + 1, j) - H(i - 1, j), H(i, j + 1) - H(i, j - 1)) / (2 * step);
+          this.colorAt(pos[k], pos[k + 2], pos[k + 1], slope * 1.25, c);
+          col[k] = c.r; col[k + 1] = c.g; col[k + 2] = c.b;
+        }
+      }
+      const index: number[] = [];
+      const deep = SEA_FLOOR + 1;
       for (let j = 0; j < nz; j++) {
         for (let i = 0; i < nx; i++) {
-          const a = j * (nx + 1) + i, b = a + 1, cc = a + nx + 1, d = cc + 1;
-          if ((i + j) % 2 === 0) { tri(a, cc, b); tri(b, cc, d); }
-          else { tri(a, cc, d); tri(a, d, b); }
+          const a = j * w + i, b = a + 1, cc = a + w, d = cc + 1;
+          if (pos[a * 3 + 1] < deep && pos[b * 3 + 1] < deep && pos[cc * 3 + 1] < deep && pos[d * 3 + 1] < deep) continue;
+          if ((i + j) % 2 === 0) index.push(a, cc, b, b, cc, d);
+          else index.push(a, cc, d, a, d, b);
         }
       }
       const g = new THREE.BufferGeometry();
-      g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
-      g.setAttribute('color', new THREE.Float32BufferAttribute(col, 3));
+      g.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+      g.setAttribute('color', new THREE.BufferAttribute(col, 3));
+      g.setIndex(new THREE.BufferAttribute(new Uint32Array(index), 1));
       g.computeVertexNormals();
       const mesh = new THREE.Mesh(g, mat);
       mesh.receiveShadow = true;

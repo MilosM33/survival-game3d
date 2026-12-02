@@ -69,17 +69,34 @@ const _up = new THREE.Vector3(0, 1, 0);
 /** One InstancedMesh per model variant; hiding an instance scales it to zero. */
 export class InstancePool {
   mesh: THREE.InstancedMesh;
+  /** Light stand-in drawn instead of `mesh` when the camera is far away. Shares the instance transforms. */
+  lod: THREE.InstancedMesh | null = null;
   count = 0;
-  constructor(geo: THREE.BufferGeometry, capacity: number, castShadow = true, material: THREE.Material = LOWPOLY) {
+  constructor(geo: THREE.BufferGeometry, capacity: number, castShadow = true, material: THREE.Material = LOWPOLY, lodGeo?: THREE.BufferGeometry) {
     this.mesh = new THREE.InstancedMesh(geo, material, capacity);
     this.mesh.castShadow = castShadow;
     this.mesh.receiveShadow = true;
     this.mesh.count = 0;
     this.mesh.frustumCulled = false;
+    if (lodGeo) {
+      this.lod = new THREE.InstancedMesh(lodGeo, material, capacity);
+      this.lod.instanceMatrix = this.mesh.instanceMatrix;
+      this.lod.castShadow = castShadow;
+      this.lod.receiveShadow = true;
+      this.lod.count = 0;
+      this.lod.frustumCulled = false;
+      this.lod.visible = false;
+    }
+  }
+  /** near: full detail. far: the stand-in, or nothing for small decoration. */
+  setDetail(mode: 'near' | 'far' | 'hidden') {
+    this.mesh.visible = mode === 'near' || (mode === 'far' && !this.lod);
+    if (this.lod) this.lod.visible = mode === 'far';
   }
   add(pos: THREE.Vector3, rot: number, scale: number): number {
     const i = this.count++;
     this.mesh.count = this.count;
+    if (this.lod) this.lod.count = this.count;
     this.set(i, pos, rot, scale);
     return i;
   }

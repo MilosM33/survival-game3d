@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { clamp, lerp, smoothstep } from '../core/noise';
 import type { Ocean } from './water';
-import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
+import { mergeGeometries, toCreasedNormals } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { mulberry32 } from '../core/noise';
 import { WIND } from './models';
 
@@ -105,7 +105,7 @@ export class SkySystem {
     uTime: { value: 0 },
   };
   clouds: THREE.InstancedMesh;
-  private cloudMat = new THREE.MeshLambertMaterial({ color: 0xffffff, flatShading: true, fog: false });
+  private cloudMat = new THREE.MeshLambertMaterial({ color: 0xffffff, fog: false });
   private cloudPos: { x: number; y: number; z: number; s: number; r: number; sy: number }[] = [];
   private clock = 0;
 
@@ -127,17 +127,23 @@ export class SkySystem {
     this.sun.shadow.normalBias = 0.4;
     scene.add(this.sun, this.sun.target, this.hemi);
 
-    // Low-poly clouds: one lumpy geometry, instanced and drifting with the wind.
+    // Clouds: one lumpy geometry, instanced and drifting with the wind.
     const rnd = mulberry32(77);
     const parts: THREE.BufferGeometry[] = [];
     for (let i = 0; i < 7; i++) {
-      const g = new THREE.IcosahedronGeometry(0.55 + rnd() * 0.5, 0);
+      const g = new THREE.IcosahedronGeometry(0.55 + rnd() * 0.5, 3);
+      const cp = g.attributes.position;
+      for (let k = 0; k < cp.count; k++) {
+        const x = cp.getX(k), y = cp.getY(k), z = cp.getZ(k);
+        // billowy lumps; position-based so the sphere stays closed
+        const f = 1 + 0.16 * (Math.sin(x * 5.1 + i) + Math.sin(y * 6.3 + i * 2.0) + Math.sin(z * 5.7 - i)) / 3 + 0.07 * Math.sin((x + y + z) * 11.0 + i);
+        cp.setXYZ(k, x * f, y * f, z * f);
+      }
       g.scale(1.25, 0.75 + rnd() * 0.3, 1);
       g.translate((i - 3) * 0.55 + (rnd() - 0.5) * 0.3, (rnd() - 0.3) * 0.25, (rnd() - 0.5) * 0.9);
       parts.push(g);
     }
-    const cg = mergeGeometries(parts, false)!;
-    cg.computeVertexNormals();
+    const cg = toCreasedNormals(mergeGeometries(parts, false)!, 1.2);
     const N = 40;
     this.clouds = new THREE.InstancedMesh(cg, this.cloudMat, N);
     this.clouds.frustumCulled = false;

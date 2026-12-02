@@ -59,21 +59,21 @@ export class Intro {
     const p = new ModelBuilder();
     for (const [x, z, c] of [[0.7, -2.2, 0x8a5a3a], [-0.7, -3.5, 0x5a7a9a], [0.7, -0.9, 0x9a8a4a]] as const) {
       p.add(new THREE.BoxGeometry(0.4, 0.55, 0.3), c, [x, 0.85, z]);
-      p.add(new THREE.IcosahedronGeometry(0.15, 0), 0xd8b090, [x, 1.3, z]);
+      p.add(new THREE.IcosahedronGeometry(0.15, 2), 0xd8b090, [x, 1.3, z]);
     }
     this.cabin.add(mesh(p.build(), LOWPOLY, false));
 
     // wing and engine outside the left window
     const wing = new ModelBuilder()
       .add(new THREE.BoxGeometry(8, 0.2, 2.2), 0xdfe2e5, [-5.2, 0.5, 0.5])
-      .add(new THREE.CylinderGeometry(0.5, 0.5, 2.2, 8), 0x8d9196, [-3.5, 0.3, 0.3], [Math.PI / 2, 0, 0])
+      .add(new THREE.CylinderGeometry(0.5, 0.5, 2.2, 24), 0x8d9196, [-3.5, 0.3, 0.3], [Math.PI / 2, 0, 0])
       .build();
     this.cabin.add(mesh(wing, LOWPOLY, false));
     this.fire = new THREE.Group();
     const fm = new THREE.MeshBasicMaterial({ color: 0xff6a1a });
     const sm = new THREE.MeshLambertMaterial({ color: 0x333333, transparent: true, opacity: 0.6 });
     for (let i = 0; i < 14; i++) {
-      const m = new THREE.Mesh(new THREE.IcosahedronGeometry(0.25 + Math.random() * 0.3, 0), i < 7 ? fm : sm);
+      const m = new THREE.Mesh(new THREE.IcosahedronGeometry(0.25 + Math.random() * 0.3, 2), i < 7 ? fm : sm);
       m.userData.phase = Math.random();
       m.userData.smoke = i >= 7;
       this.fire.add(m);
@@ -93,21 +93,21 @@ export class Intro {
     this.scene.add(this.cabin);
 
     // outside world: ocean far below and a few clouds
-    this.ocean = new THREE.Mesh(new THREE.PlaneGeometry(8000, 8000, 40, 40).rotateX(-Math.PI / 2), new THREE.MeshLambertMaterial({ color: 0x2a7a9a, flatShading: true }));
+    this.ocean = new THREE.Mesh(new THREE.PlaneGeometry(8000, 8000, 160, 160).rotateX(-Math.PI / 2), new THREE.MeshLambertMaterial({ color: 0x2a7a9a }));
     const pos = this.ocean.geometry.attributes.position as THREE.BufferAttribute;
     for (let i = 0; i < pos.count; i++) pos.setY(i, Math.random() * 4);
     this.ocean.geometry.computeVertexNormals();
     this.ocean.position.y = -900;
     this.world.add(this.ocean);
-    const cloudMat = new THREE.MeshLambertMaterial({ color: 0xffffff, flatShading: true });
+    const cloudMat = new THREE.MeshLambertMaterial({ color: 0xffffff });
     for (let i = 0; i < 40; i++) {
-      const c = new THREE.Mesh(new THREE.IcosahedronGeometry(20 + Math.random() * 40, 0), cloudMat);
+      const c = new THREE.Mesh(new THREE.IcosahedronGeometry(20 + Math.random() * 40, 3), cloudMat);
       c.position.set((Math.random() - 0.5) * 2000, -200 - Math.random() * 400, (Math.random() - 0.5) * 3000);
       c.scale.y = 0.4;
       c.userData.cloud = true;
       this.world.add(c);
     }
-    const isl = new THREE.Mesh(new THREE.ConeGeometry(120, 40, 7), new THREE.MeshLambertMaterial({ color: 0x4f8a3a, flatShading: true }));
+    const isl = new THREE.Mesh(new THREE.ConeGeometry(120, 40, 40, 6), new THREE.MeshLambertMaterial({ color: 0x4f8a3a }));
     isl.position.set(-500, -890, -1500);
     this.world.add(isl);
     this.scene.add(this.world);

@@ -60,16 +60,50 @@ export class World {
     this.populateNature();
     this.buildIsland1Places();
     this.buildIsland2Places();
-    for (const p of this.pools.values()) this.group.add(p.mesh);
   }
 
   // ---------------- helpers ----------------
 
-  pool(key: string, geo: () => THREE.BufferGeometry, cap: number, shadow = true, mat: THREE.Material = M.LOWPOLY) {
-    let p = this.pools.get(key);
-    if (!p) { p = new InstancePool(geo(), cap, shadow, mat); this.pools.set(key, p); }
+/** Registers an instanced model. Pools are created per island on first use so each island can switch detail on its own. */
+  pool(key: string, geo: () => THREE.BufferGeometry, cap: number, shadow = true, mat: THREE.Material = M.LOWPOLY, deco = false) {
+    this.poolSpecs.set(key, { geo, cap, shadow, mat, deco });
+  }
+
+  /** The pool for `key` on the island that contains world z. */
+  poolAt(key: string, z: number): InstancePool {
+    const island = z < -600 ? 2 : 1;
+    const id = `${key}#${island}`;
+    let p = this.pools.get(id);
+    if (!p) {
+      const spec = this.poolSpecs.get(key)!;
+      spec.hi ??= spec.geo();
+      spec.lo ??= M.lowDetail(spec.geo);
+      p = new InstancePool(spec.hi, spec.cap, spec.shadow, spec.mat, spec.lo);
+      this.pools.set(id, p);
+      this.poolMeta.set(p, { island, deco: spec.deco });
+      this.detailKey = '';
+      this.group.add(p.mesh);
+      if (p.lod) this.group.add(p.lod);
+    }
     return p;
   }
+
+  /**
+   * Level of detail: the island the camera is on (or near) gets the full
+   * models, the other one gets light stand-ins and no small decoration.
+   */
+  updateDetail(cam: THREE.Vector3, forceLow = false) {
+    const key = ISLANDS.map((isl) => (Math.hypot(cam.x - isl.cx, cam.z - isl.cz) > Math.max(isl.rx, isl.rz) + 240 ? 'f' : 'n')).join('') + (forceLow ? 'L' : '');
+    if (key === this.detailKey) return;
+    this.detailKey = key;
+    for (const [p, meta] of this.poolMeta) {
+      const far = key[meta.island - 1] === 'f';
+      p.setDetail(far ? (meta.deco ? 'hidden' : 'far') : forceLow ? 'far' : 'near');
+    }
+  }
+  private poolSpecs = new Map<string, { geo: () => THREE.BufferGeometry; cap: number; shadow: boolean; mat: THREE.Material; deco: boolean; hi?: THREE.BufferGeometry; lo?: THREE.BufferGeometry }>();
+  private poolMeta = new Map<InstancePool, { island: number; deco: boolean }>();
+  private detailKey = '';
 
   addEntity(e: Omit<Entity, 'data' | 'focusY'> & { data?: Record<string, any>; focusY?: number }): Entity {
     const ent: Entity = { data: {}, focusY: 0.5, ...e } as Entity;
@@ -96,7 +130,7 @@ export class World {
   }
 
   private instEntity(kind: EntityKind, type: string, poolKey: string, pos: THREE.Vector3, rot: number, scale: number, extra: Partial<Entity> = {}) {
-    const pool = this.pools.get(poolKey)!;
+    const pool = this.poolAt(poolKey, pos.z);
     const index = pool.add(pos, rot, scale);
     const spec = NODES[type];
     return this.addEntity({
@@ -122,12 +156,12 @@ export class World {
     this.pool('berry_bush', () => M.bush(60, 0x3b4fc4), 120);
     this.pool('red_berry_bush', () => M.bush(61, 0xd2263a), 60);
     this.pool('grass', () => M.grassTuft(70), 400, false, M.FOLIAGE_LOW);
-    this.pool('deco_grass', () => M.grassTuft(71), 6000, false, M.FOLIAGE_LOW);
-    this.pool('bamboo', () => M.bambooCluster(80), 80, true, M.FOLIAGE_TREE);
-    this.pool('aloe', () => M.aloePlant(), 60, false);
-    [0xf4f1e8, 0xe86a8a, 0xf2c14e, 0x9a7ff0].forEach((c, i) => this.pool(`flower${i}`, () => M.flowerClump(90 + i, c), 700, false, M.FOLIAGE_LOW));
-    this.pool('pebbles', () => M.pebbles(95), 1600, false);
-    this.pool('fern', () => M.fern(96), 1800, false, M.FOLIAGE_LOW);
+    this.pool('deco_grass', () => M.grassTuft(71), 4000, false, M.FOLIAGE_LOW, true);
+    this.pool('bamboo', () => M.bambooCluster(80), 80, true, M.FOLIAGE_TREE_DS);
+    this.pool('aloe', () => M.aloePlant(), 60, false, M.LOWPOLY_DS);
+    [0xf4f1e8, 0xe86a8a, 0xf2c14e, 0x9a7ff0].forEach((c, i) => this.pool(`flower${i}`, () => M.flowerClump(90 + i, c), 500, false, M.FOLIAGE_LOW, true));
+    this.pool('pebbles', () => M.pebbles(95), 1200, false, M.LOWPOLY, true);
+    this.pool('fern', () => M.fern(96), 1400, false, M.FOLIAGE_LOW, true);
     this.pool('stick', () => M.stickPickup(), 400, false);
     this.pool('stone', () => M.stonePickup(), 400, false);
     this.pool('coconut', () => M.coconutGround(), 200, false);
@@ -215,7 +249,6 @@ export class World {
         e.data.item = 'coconut'; e.data.n = 1; e.data.respawnH = 72;
       }, 4);
       // decorative grass, no entity
-      const dg = this.pools.get('deco_grass')!;
       const isl = ISLANDS[id - 1];
       const rr = this.rnd;
       const deco = (n: number, fn: (x: number, z: number, h: number) => void) => {
@@ -227,21 +260,19 @@ export class World {
           fn(x, z, h);
         }
       };
-      deco(3600, (x, z, h) => { if (h > 3 && h < 55) dg.add(new THREE.Vector3(x, h - 0.1, z), rr() * 6.28, 0.45 + rr() * 0.5); });
+      deco(3600, (x, z, h) => { if (h > 3 && h < 55) this.poolAt('deco_grass', z).add(new THREE.Vector3(x, h - 0.02, z), rr() * 6.28, 0.45 + rr() * 0.5); });
       // flowers grow in loose drifts rather than evenly
       deco(260, (x, z, h) => {
         if (h < 3.2 || h > 45) return;
-        const fp = this.pools.get(`flower${Math.floor(rr() * 4)}`)!;
+        const fk = `flower${Math.floor(rr() * 4)}`;
         for (let k = 0; k < 5; k++) {
           const fx = x + (rr() - 0.5) * 7, fz = z + (rr() - 0.5) * 7;
           const fh = this.terrain.height(fx, fz);
-          if (fh > 3 && !this.inReserved(fx, fz)) fp.add(new THREE.Vector3(fx, fh - 0.02, fz), rr() * 6.28, 0.8 + rr() * 0.6);
+          if (fh > 3 && !this.inReserved(fx, fz)) this.poolAt(fk, fz).add(new THREE.Vector3(fx, fh - 0.02, fz), rr() * 6.28, 0.8 + rr() * 0.6);
         }
       });
-      const pb = this.pools.get('pebbles')!;
-      deco(1100, (x, z, h) => { if (h < 3 || h > 50) pb.add(new THREE.Vector3(x, h, z), rr() * 6.28, 0.7 + rr() * 1.3); });
-      const fr = this.pools.get('fern')!;
-      deco(1300, (x, z, h) => { if (h > 4.5 && h < 50) fr.add(new THREE.Vector3(x, h - 0.05, z), rr() * 6.28, 0.8 + rr() * 0.7); });
+      deco(1100, (x, z, h) => { if (h < 3 || h > 50) this.poolAt('pebbles', z).add(new THREE.Vector3(x, h, z), rr() * 6.28, 0.7 + rr() * 1.3); });
+      deco(1300, (x, z, h) => { if (h > 4.5 && h < 50) this.poolAt('fern', z).add(new THREE.Vector3(x, h - 0.02, z), rr() * 6.28, 0.8 + rr() * 0.7); });
     }
     // bamboo and aloe around the pond on Island 1, more bamboo inland on Island 2
     this.scatter(1, 14, (x, z, h) => nearPond(x, z, POND.r * 1.3, POND.r * 3.2) && h > this.terrain.pondLevel, (p, r) => {

@@ -105,7 +105,7 @@ export class Game {
   private fpsFrames = 0;
   private fpsT = 0;
   __fps = 0;
-  settings = { sensitivity: 1, volume: 0.7, shadows: true, effects: true };
+  settings = { sensitivity: 1, volume: 0.7, shadows: true, effects: true, detail: true };
 
   constructor(canvas: HTMLCanvasElement) {
     this.renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' });
@@ -266,11 +266,14 @@ export class Game {
       <div class="row"><span>Mouse sensitivity</span><input id="set-sens" type="range" min="0.3" max="2.5" step="0.1" value="${s.sensitivity}"></div><br>
       <div class="row"><span>Volume</span><input id="set-vol" type="range" min="0" max="1" step="0.05" value="${s.volume}"></div><br>
       <div class="row"><span>Shadows</span><select id="set-shadows"><option value="1" ${s.shadows ? 'selected' : ''}>On</option><option value="0" ${s.shadows ? '' : 'selected'}>Off (faster)</option></select></div>
+      <div class="row"><span>Model detail</span><select id="set-detail"><option value="1" ${s.detail ? 'selected' : ''}>High</option><option value="0" ${s.detail ? '' : 'selected'}>Low (faster)</option></select></div>
       <div class="row"><span>Bloom and colour grade</span><select id="set-effects"><option value="1" ${s.effects ? 'selected' : ''}>On</option><option value="0" ${s.effects ? '' : 'selected'}>Off (faster)</option></select></div>`,
       [{ label: 'Done', action: () => this.saveSettings() }]);
     const sens = document.getElementById('set-sens') as HTMLInputElement;
     const vol = document.getElementById('set-vol') as HTMLInputElement;
     const sh = document.getElementById('set-shadows') as HTMLSelectElement;
+    const dSel = document.getElementById('set-detail') as HTMLSelectElement;
+    dSel.addEventListener('change', () => { s.detail = dSel.value === '1'; });
     const fxSel = document.getElementById('set-effects') as HTMLSelectElement;
     fxSel.addEventListener('change', () => { s.effects = fxSel.value === '1'; this.applySettings(); });
     sens.addEventListener('input', () => { s.sensitivity = Number(sens.value); this.applySettings(); });
@@ -406,6 +409,7 @@ export class Game {
         this.camera.position.set(c.x + Math.cos(a) * 160, 45, c.z - 120 + Math.sin(a) * 160);
         this.camera.lookAt(c.x, 5, c.z - 120);
         this.world.ocean.update(this.clock += dt, this.camera.position);
+        this.world.updateDetail(this.camera.position, !this.settings.detail);
         this.sky.update(this.hour, this.camera.position, this.world.ocean, this.weather);
         this.structures.update(this.clock, this.camera.position);
         audio.loop('surf', 0.1);
@@ -472,6 +476,7 @@ export class Game {
     this.structures.update(this.clock, this.camera.position);
     this.tower.update(dt);
     this.world.ocean.update(this.clock, this.camera.position);
+    this.world.updateDetail(this.camera.position, !this.settings.detail);
     this.sky.update(this.hour, this.player.pos, this.world.ocean, this.weather);
 
     // ---- vitals ----
@@ -719,7 +724,7 @@ export class Game {
 
   private removeNode(e: Entity) {
     this.world.removeEntity(e);
-    if (e.type === 'tree' || e.type === 'big_tree') this.world.pools.get('stump')!.add(e.pos, e.rot, e.inst?.scale ?? 1);
+    if (e.type === 'tree' || e.type === 'big_tree') this.world.poolAt('stump', e.pos.z).add(e.pos, e.rot, e.inst?.scale ?? 1);
   }
 
   private primary(t: Target) {
@@ -1245,6 +1250,7 @@ export class Game {
     this.time += dt / 60;
     this.tower.update(dt);
     this.world.ocean.update(this.clock, this.camera.position);
+    this.world.updateDetail(this.camera.position, !this.settings.detail);
     this.sky.update(this.hour, this.tower.heli.position, this.world.ocean, this.weather);
     this.structures.update(this.clock, this.camera.position);
     const heli = this.tower.heli.position;
@@ -1356,6 +1362,8 @@ Thanks for playing.`;
     flag: (k: string, v: any = true) => { this.flags[k] = v; },
     objectives: () => OBJECTIVES.map((o) => o.id),
     recipes: () => RECIPES.map((r) => r.id),
+    models: M,
+    three: THREE,
   };
 }
 

@@ -58,15 +58,25 @@ const frag = /* glsl */ `
   uniform vec4 uMapRect;
   uniform vec3 uCenter;
   uniform float uInner; // 1 = fine inner disc, 0 = coarse outer sheet
+  uniform float uRipple;
   varying vec3 vWorld;
   varying float vFogDepth;
   const float SPLIT = 230.0;
+  ${WAVE_GLSL}
+  float surf(vec2 p) {
+    // geometry waves plus finer ripples that only exist in the shading
+    float d = waveH(p, uTime) + rippleH(p, uTime) * uRipple;
+    float a = (0.012 + uStorm * 0.02) * uRipple;
+    d += (sin(p.x * 2.3 + uTime * 2.4 + p.y * 0.9) + sin(p.y * 2.9 - uTime * 2.0 + p.x * 1.3) + sin((p.x + p.y) * 4.1 + uTime * 3.1) * 0.6) * a;
+    return d;
+  }
   void main() {
     float r = distance(vWorld.xz, uCenter.xz);
     if (uInner > 0.5 ? r > SPLIT : r <= SPLIT) discard;
 
-    vec3 n = normalize(cross(dFdx(vWorld), dFdy(vWorld)));
-    if (n.y < 0.0) n = -n;
+    // smooth normal straight from the wave function
+    float e = 0.12;
+    vec3 n = normalize(vec3(surf(vWorld.xz - vec2(e, 0.0)) - surf(vWorld.xz + vec2(e, 0.0)), 2.0 * e, surf(vWorld.xz - vec2(0.0, e)) - surf(vWorld.xz + vec2(0.0, e))));
     vec3 sunDir = normalize(uSunDir);
     vec3 viewDir = normalize(cameraPosition - vWorld);
 
@@ -149,8 +159,8 @@ export class Ocean {
       m.frustumCulled = false;
       return m;
     };
-    // A fine disc around the camera for readable low-poly facets, and a coarse sheet to the horizon.
-    const inner = make(new THREE.PlaneGeometry(480, 480, 160, 160).rotateX(-Math.PI / 2), true);
+    // A fine disc around the camera for fine wave detail, and a coarse sheet to the horizon.
+    const inner = make(new THREE.PlaneGeometry(480, 480, 320, 320).rotateX(-Math.PI / 2), true);
     const outer = make(new THREE.PlaneGeometry(7000, 7000, 350, 350).rotateX(-Math.PI / 2), false);
     this.mesh.add(inner, outer);
     this.mesh.name = 'ocean';
@@ -182,15 +192,15 @@ export class Ocean {
   update(t: number, camPos: THREE.Vector3) {
     this.uniforms.uTime.value = t;
     const [inner, outer] = this.mesh.children;
-    inner.position.set(Math.round(camPos.x / 3) * 3, 0, Math.round(camPos.z / 3) * 3);
+    inner.position.set(Math.round(camPos.x / 1.5) * 1.5, 0, Math.round(camPos.z / 1.5) * 1.5);
     outer.position.set(Math.round(camPos.x / 20) * 20, 0, Math.round(camPos.z / 20) * 20);
     this.uniforms.uCenter.value.copy(inner.position);
   }
 }
 
 export function makePond(x: number, z: number, r: number, level: number): THREE.Mesh {
-  const geo = new THREE.CircleGeometry(r * 1.25, 18).rotateX(-Math.PI / 2);
-  const mat = new THREE.MeshLambertMaterial({ color: 0x3fb8c0, transparent: true, opacity: 0.78, flatShading: true });
+  const geo = new THREE.CircleGeometry(r * 1.25, 64).rotateX(-Math.PI / 2);
+  const mat = new THREE.MeshLambertMaterial({ color: 0x3fb8c0, transparent: true, opacity: 0.78 });
   const m = new THREE.Mesh(geo, mat);
   m.position.set(x, level, z);
   m.name = 'pond';

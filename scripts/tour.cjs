@@ -6,13 +6,15 @@ const { chromium } = require('playwright');
   const errors = [];
   page.on('pageerror', (e) => errors.push('pageerror: ' + e.message));
   await page.goto(process.env.URL || 'http://localhost:5173/');
-  await page.waitForSelector('#title:not(.hidden)', { timeout: 120000 });
+  const t0 = Date.now();
+  await page.waitForSelector('#title:not(.hidden)', { timeout: 180000 });
+  console.log('load ms', Date.now() - t0);
   await page.evaluate(() => localStorage.clear());
   await page.click('#btn-new');
   await page.waitForTimeout(300);
   await page.evaluate(() => window.__stranded.intro.finish());
   await page.waitForTimeout(1500);
-  const shot = async (name, fn, wait = 2500) => { await page.evaluate(fn); await page.waitForTimeout(wait); await page.screenshot({ path: `screenshots/tour-${name}.png` }); };
+  const shot = async (name, fn, wait = 2500) => { await page.evaluate(fn); await page.waitForTimeout(wait + 2500); await page.screenshot({ path: `screenshots/tour-${name}.png` }); };
   // tree chop check
   const chop = await page.evaluate(() => {
     const g = window.__stranded;
