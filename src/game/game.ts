@@ -1363,7 +1363,6 @@ Thanks for playing.`;
     objectives: () => OBJECTIVES.map((o) => o.id),
     recipes: () => RECIPES.map((r) => r.id),
     models: M,
-    three: THREE,
   };
 }
 
