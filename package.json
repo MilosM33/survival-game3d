@@ -1,0 +1,23 @@
+{
+  "name": "stranded-survival-game",
+  "private": true,
+  "version": "0.1.0",
+  "description": "Stranded: a low-poly first-person island survival game built with Three.js",
+  "type": "module",
+  "scripts": {
+    "dev": "vite",
+    "build": "tsc --noEmit && vite build",
+    "preview": "vite preview",
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run"
+  },
+  "dependencies": {
+    "three": "0.175.0"
+  },
+  "devDependencies": {
+    "@types/three": "0.175.0",
+    "typescript": "~5.8.3",
+    "vite": "^6.3.5",
+    "vitest": "^3.2.4"
+  }
+}

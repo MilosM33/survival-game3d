@@ -1,0 +1,153 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Stranded</title>
+    <link rel="stylesheet" href="/src/ui/style.css" />
+  </head>
+  <body>
+    <canvas id="game"></canvas>
+    <div id="vignette"></div>
+    <div id="blur-overlay"></div>
+    <div id="fade"></div>
+
+    <div id="loading" class="screen">
+      <div class="logo">STRANDED</div>
+      <div class="sub">Building the islands...</div>
+    </div>
+
+    <div id="title" class="screen hidden">
+      <div class="logo">STRANDED</div>
+      <div class="sub">A low-poly island survival story</div>
+      <div class="menu">
+        <button id="btn-continue" class="hidden">Continue</button>
+        <button id="btn-new">New game</button>
+        <div id="difficulty-row" class="row">
+          <span>Difficulty</span>
+          <select id="difficulty">
+            <option value="0.6">Easy</option>
+            <option value="1" selected>Normal</option>
+            <option value="1.4">Hard</option>
+          </select>
+        </div>
+        <button id="btn-controls">Controls</button>
+        <button id="btn-settings">Settings</button>
+      </div>
+      <div class="foot">Every model and sound is generated in code. Best with keyboard and mouse.</div>
+    </div>
+
+    <div id="hud" class="hidden">
+      <div id="objective"><div class="label">Objective</div><div id="objective-text"></div><div id="objective-sub"></div></div>
+      <div id="compass"><div id="compass-strip"></div><div id="compass-marker">◆</div><div id="compass-needle"></div></div>
+      <div id="clock"><span id="clock-day">Day 1</span><span id="clock-time">14:00</span><span id="clock-weather"></span></div>
+      <div id="stats">
+        <div class="stat" data-stat="health"><span class="ico">❤️</span><div class="bar"><i></i></div></div>
+        <div class="stat" data-stat="hunger"><span class="ico">🍖</span><div class="bar"><i></i></div></div>
+        <div class="stat" data-stat="thirst"><span class="ico">💧</span><div class="bar"><i></i></div></div>
+        <div class="stat" data-stat="warmth"><span class="ico">🌡️</span><div class="bar"><i></i></div></div>
+        <div class="stat" data-stat="stamina"><span class="ico">⚡</span><div class="bar"><i></i></div></div>
+        <div id="effects"></div>
+      </div>
+      <div id="hotbar"></div>
+      <div id="crosshair"></div>
+      <div id="prompt"></div>
+      <div id="action-bar"><i></i></div>
+      <div id="feed"></div>
+      <div id="raft-hud" class="hidden">
+        <div>Raft <div class="bar"><i id="raft-hp"></i></div></div>
+        <div>Wind <span id="raft-wind">↑</span> <span id="raft-wind-text"></span></div>
+        <div>Sail <span id="raft-sail">down</span> · <span id="raft-dist"></span></div>
+        <div class="hint">W/S paddle · A/D steer · Space sail · R repair (1 log) · E leave raft near shore</div>
+      </div>
+      <div id="subtitle"></div>
+      <div id="toast"></div>
+    </div>
+
+    <div id="panel" class="hidden">
+      <div class="panel-tabs">
+        <button data-tab="inventory" class="active">Inventory <kbd>Tab</kbd></button>
+        <button data-tab="journal">Journal <kbd>J</kbd></button>
+        <button data-tab="map">Map <kbd>M</kbd></button>
+        <span class="spacer"></span>
+        <button id="panel-close">Close ✕</button>
+      </div>
+      <div class="panel-body" data-body="inventory">
+        <div class="col">
+          <h3>Backpack <span id="slot-count"></span></h3>
+          <div id="inv-grid" class="grid"></div>
+          <div id="item-detail"></div>
+          <div id="storage-wrap" class="hidden">
+            <h3 id="storage-title">Storage</h3>
+            <div id="storage-grid" class="grid"></div>
+          </div>
+        </div>
+        <div class="col">
+          <h3>Crafting <span id="station-label"></span></h3>
+          <div id="craft-list"></div>
+          <h3>Build</h3>
+          <div id="build-list"></div>
+        </div>
+      </div>
+      <div class="panel-body hidden" data-body="journal">
+        <div class="col"><h3>Objectives</h3><div id="journal-objectives"></div><h3>Survival tips</h3><div id="journal-tips"></div></div>
+        <div class="col"><h3>Notes found</h3><div id="journal-notes"></div></div>
+      </div>
+      <div class="panel-body hidden" data-body="map">
+        <canvas id="map-canvas" width="640" height="640"></canvas>
+      </div>
+    </div>
+
+    <div id="raft-panel" class="modal hidden">
+      <h2>Raft build site</h2>
+      <div id="raft-stages"></div>
+      <div class="buttons"><button id="raft-launch">Launch raft</button><button class="close">Close</button></div>
+    </div>
+
+    <div id="radio-panel" class="modal hidden">
+      <h2>Radio set</h2>
+      <div id="radio-status"></div>
+      <div class="dial"><button id="freq-down2">«</button><button id="freq-down">‹</button><span id="freq">118.0</span><span class="unit">MHz</span><button id="freq-up">›</button><button id="freq-up2">»</button></div>
+      <div class="buttons"><button id="radio-transmit">Transmit mayday</button><button class="close">Close</button></div>
+      <div id="radio-log"></div>
+    </div>
+
+    <div id="dialog" class="modal hidden">
+      <h2 id="dialog-title"></h2>
+      <div id="dialog-body"></div>
+      <div class="buttons" id="dialog-buttons"></div>
+    </div>
+
+    <div id="pause" class="screen hidden">
+      <div class="logo small">Paused</div>
+      <div class="menu">
+        <button id="btn-resume">Resume</button>
+        <button id="btn-pause-controls">Controls</button>
+        <button id="btn-pause-settings">Settings</button>
+        <button id="btn-quit">Save and quit to title</button>
+      </div>
+    </div>
+
+    <div id="death" class="screen hidden">
+      <div class="logo small">You passed out</div>
+      <div class="sub" id="death-cause"></div>
+      <div class="sub" id="death-info"></div>
+      <div class="menu"><button id="btn-respawn">Wake up</button></div>
+    </div>
+
+    <div id="ending" class="screen hidden">
+      <div class="logo">RESCUED</div>
+      <div id="ending-stats"></div>
+      <div id="credits"></div>
+      <div class="menu"><button id="btn-ending-title">Back to title</button></div>
+    </div>
+
+    <div id="intro-ui" class="hidden">
+      <div id="intro-caption"></div>
+      <div id="intro-prompt"></div>
+      <div id="intro-skip">Hold Esc to skip</div>
+    </div>
+
+    <script type="module" src="/src/main.ts"></script>
+  </body>
+</html>
